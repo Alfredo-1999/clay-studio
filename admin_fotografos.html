@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>CLAY - Creador de Fotógrafos</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0a0a0f">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CLAY">
+    <link rel="apple-touch-icon" href="imagenes/apple-touch-icon.png">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <link rel="stylesheet" href="styles.css?v=25">
+</head>
+<body>
+    <div class="bg-glow"></div>
+    <div class="bg-glow-2"></div>
+
+    <div style="max-width: 500px; margin: 100px auto; padding: 40px;" class="glass fade-in">
+        <h1 style="color: var(--accent); margin-bottom: 10px;"><i class="ph ph-camera-plus"></i> Crear Fotógrafo</h1>
+        <p style="color: var(--text-secondary); margin-bottom: 30px;">Esta herramienta es solo para uso interno de la agencia. Crea las cuentas de los fotógrafos aquí.</p>
+        
+        <form onsubmit="event.preventDefault(); handleCreatePhotographer();">
+            <div style="margin-bottom: 20px;">
+                <label style="color: var(--text-secondary); margin-bottom: 8px; display: block;">Nombre del Fotógrafo</label>
+                <input type="text" id="p-name" class="glass" required style="width: 100%; padding: 12px; border-radius: 8px; color: var(--text-primary); outline: none; border: 1px solid var(--glass-border); background: var(--bg-surface-hover);">
+            </div>
+
+            <div style="margin-bottom: 20px;">
+                <label style="color: var(--text-secondary); margin-bottom: 8px; display: block;">Correo de Acceso</label>
+                <input type="email" id="p-email" class="glass" required style="width: 100%; padding: 12px; border-radius: 8px; color: var(--text-primary); outline: none; border: 1px solid var(--glass-border); background: var(--bg-surface-hover);">
+            </div>
+            
+            <div style="margin-bottom: 30px;">
+                <label style="color: var(--text-secondary); margin-bottom: 8px; display: block;">Contraseña Temporal</label>
+                <input type="password" id="p-pass" class="glass" required minlength="6" placeholder="Ej: 123456" style="width: 100%; padding: 12px; border-radius: 8px; color: var(--text-primary); outline: none; border: 1px solid var(--glass-border); background: var(--bg-surface-hover);">
+            </div>
+
+            <button type="submit" id="btn-create" class="btn btn-primary" style="width: 100%; padding: 12px; font-size: 1.1rem; border-radius: 8px;">Registrar en Firebase</button>
+        </form>
+
+        <p style="margin-top: 20px; font-size: 0.9rem; color: #10b981; display: none;" id="success-msg">¡Fotógrafo creado exitosamente!</p>
+        <button class="btn btn-outline" style="width: 100%; margin-top: 15px;" onclick="window.location.href='index.html'">Volver al Inicio</button>
+    </div>
+
+    <!-- Scripts de Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-storage-compat.js"></script>
+    <script src="app.js?v=24"></script>
+    
+    <script>
+        let photographerCreatorApp = null;
+
+        window.addEventListener('authStateReady', () => {
+            const currentUser = getCurrentUser();
+            if (!currentUser) {
+                window.location.href = 'login.html';
+                return;
+            }
+            if (currentUser.role !== 'admin') {
+                window.location.href = currentUser.role === 'photographer' ? 'photographer.html' : 'client.html';
+            }
+        });
+
+        async function handleCreatePhotographer() {
+            const n = document.getElementById('p-name').value;
+            const e = document.getElementById('p-email').value;
+            const p = document.getElementById('p-pass').value;
+            const btn = document.getElementById('btn-create');
+
+            const currentUser = getCurrentUser();
+            if (!currentUser || currentUser.role !== 'admin') {
+                alert('Inicia sesión con una cuenta administradora para crear fotógrafos.');
+                return;
+            }
+            
+            btn.innerHTML = '<i class="ph ph-spinner ph-spin"></i> Creando...';
+            btn.disabled = true;
+            
+            let createdUser = null;
+            try {
+                if (!photographerCreatorApp) {
+                    photographerCreatorApp = firebase.initializeApp(firebaseConfig, 'PhotographerCreator');
+                }
+                const creatorAuth = photographerCreatorApp.auth();
+                const credential = await creatorAuth.createUserWithEmailAndPassword(e, p);
+                createdUser = credential.user;
+                await createdUser.updateProfile({ displayName: n });
+                await createdUser.sendEmailVerification();
+                await db.collection('users').doc(createdUser.uid).set({
+                    name: n,
+                    role: 'photographer',
+                    email: e,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                await creatorAuth.signOut();
+                document.getElementById('success-msg').style.display = 'block';
+                document.getElementById('p-name').value = '';
+                document.getElementById('p-email').value = '';
+                document.getElementById('p-pass').value = '';
+            } catch (error) {
+                console.error('Error creando fotógrafo:', error);
+                if (createdUser) {
+                    try {
+                        await createdUser.delete();
+                    } catch (cleanupError) {
+                        console.error('No se pudo limpiar la cuenta incompleta:', cleanupError);
+                    }
+                }
+                alert(error.message || 'No se pudo crear la cuenta. Verifica que hayas iniciado sesión como administrador.');
+            } finally {
+                btn.innerHTML = 'Registrar en Firebase';
+                btn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>

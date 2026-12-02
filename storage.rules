@@ -1,0 +1,70 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isAssignedPhotographer(clientUid) {
+      return signedIn()
+        && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'photographer'
+        && firestore.exists(
+          /databases/(default)/documents/photographer_clients/$(request.auth.uid + '_' + clientUid)
+        );
+    }
+
+    match /galleries/{clientUid}/{fileName} {
+      allow read: if signedIn()
+        && (
+          request.auth.uid == clientUid
+          || isAdmin()
+          || isAssignedPhotographer(clientUid)
+        );
+      allow write: if isAdmin() || (
+        isAssignedPhotographer(clientUid)
+        && request.resource.size < 52428800
+        && (
+          request.resource.contentType.matches('image/.*')
+          || request.resource.contentType.matches('video/(mp4|quicktime|webm)')
+        )
+      );
+    }
+
+    match /avatars/{fileName} {
+      allow read: if true;
+      allow write: if isAdmin()
+        && request.resource.size < 10485760
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    match /client_avatars/{userId}/{fileName} {
+      allow read: if true;
+      allow write: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.size < 10485760
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    match /portfolios/{fileName=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /designs/{fileName=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /homepage/{fileName=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

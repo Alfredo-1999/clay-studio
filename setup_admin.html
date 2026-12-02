@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Configuración segura del administrador - CLAY</title>
+</head>
+<body style="font-family: sans-serif; max-width: 720px; margin: 60px auto; padding: 24px; line-height: 1.6;">
+    <h1>Configuración segura del administrador</h1>
+    <p>Por seguridad, esta página ya no puede asignar el rol de administrador desde el navegador.</p>
+    <ol>
+        <li>En Firebase Console, crea o verifica la cuenta autorizada en Authentication.</li>
+        <li>En Firestore, abre <code>users/{UID}</code> y establece <code>name</code>, <code>email</code> y <code>role: "admin"</code>.</li>
+        <li>Después de verificar el acceso, despliega las reglas de Firestore y Storage del proyecto.</li>
+    </ol>
+    <p>No publiques esta página como un mecanismo de elevación de privilegios. Los cambios de roles deben hacerse desde un entorno administrativo de confianza.</p>
+    <a href="admin.html">Ir al panel de administración</a>
+</body>
+</html>
